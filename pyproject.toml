@@ -28,3 +28,12 @@ notebook = [
     "matplotlib>=3.11.2",
     "pandas>=3.1.1",
 ]
+
+# torch avec CUDA (GPU NVIDIA) au lieu de la version CPU de PyPI
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu132" }
