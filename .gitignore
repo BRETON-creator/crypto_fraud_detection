@@ -14,3 +14,9 @@ wheels/
 
 # Résultats d'expériences
 /runs/
+mlartifacts/
+mlflow.db
+optuna.db
+
+# Compte rendu perso
+compte_rendu*

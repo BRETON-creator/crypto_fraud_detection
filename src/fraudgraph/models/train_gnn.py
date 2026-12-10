@@ -23,6 +23,7 @@ import pandas as pd
 import torch
 from sklearn.metrics import average_precision_score
 from torch_geometric.data import Data
+import mlflow
 
 from fraudgraph.data.data import LOCAL_COLS, load_elliptic
 from fraudgraph.data.graph import build_pyg_graph
@@ -90,6 +91,7 @@ def train(
         loss.backward()                                 # calcule les gradients
         optimizer.step()                                # met à jour les poids
 
+        mlflow.log_metric("train/loss", loss.item(), step=epoch)        # à chaque epoch
         # --- suivi sur la validation (early stopping) ---
         if epoch % eval_every == 0:
             scores = predict_scores(model, data)
@@ -97,6 +99,7 @@ def train(
             if pr_auc > best_pr_auc:
                 best_pr_auc, best_epoch = pr_auc, epoch
                 best_state = copy.deepcopy(model.state_dict())  # copie, sinon la suite l'écrase
+            mlflow.log_metric("val/pr_auc_epoch", pr_auc, step=epoch)
             print(f"epoch {epoch:4d} | loss {loss.item():.4f} | val PR-AUC {pr_auc:.4f}")
 
     print(f"\nmeilleure epoch : {best_epoch} (val PR-AUC {best_pr_auc:.4f})")
@@ -128,24 +131,31 @@ def main() -> None:
     data = data.to(device)
     print(data, "| device :", device)
 
-    # 2. Entraînement
-    model = train(data, args.model, hidden_dim=args.hidden, lr=args.lr, epochs=args.epochs)
 
-    # 3. Évaluation (mêmes fonctions que pour le RF)
-    scores = predict_scores(model, data)
-    data = data.cpu()  # retour sur CPU pour l'évaluation avec numpy / sklearn
-    y = data.y.numpy()
-    val, test = data.val_mask.numpy(), data.test_mask.numpy()
+    mlflow.set_experiment("elliptic-gnn")
+    with mlflow.start_run(run_name=f"{args.model}_{args.features}"):
+        mlflow.log_params(vars(args) | {"device": str(device), "dropout": 0.5, "weight_decay": 5e-4})
+        # 2. Entraînement
+        model = train(data, args.model, hidden_dim=args.hidden, lr=args.lr, epochs=args.epochs)
 
-    threshold = best_threshold(y[val], scores[val])  # seuil choisi sur la VALIDATION
-    res = pd.DataFrame({
-        "val": compute_metrics(y[val], scores[val], threshold),
-        "test": compute_metrics(y[test], scores[test], threshold),
-    })
-    print(f"\n{args.model} / {args.features}\n{res.round(3).to_string()}")
-    print("\n" + metrics_by_timestep(
-        data.time_step.numpy()[test], y[test], scores[test], threshold
-    ).round(3).to_string(index=False))
+        # 3. Évaluation (mêmes fonctions que pour le RF)
+        scores = predict_scores(model, data)
+        data = data.cpu()  # retour sur CPU pour l'évaluation avec numpy / sklearn
+        y = data.y.numpy()
+        val, test = data.val_mask.numpy(), data.test_mask.numpy()
+
+        threshold = best_threshold(y[val], scores[val])  # seuil choisi sur la VALIDATION
+        res = pd.DataFrame({
+            "val": compute_metrics(y[val], scores[val], threshold),
+            "test": compute_metrics(y[test], scores[test], threshold),
+        })
+        mlflow.log_metrics({f"val/{k}": v for k, v in res["val"].items()}
+                       | {f"test/{k}": v for k, v in res["test"].items()})
+        mlflow.pytorch.log_model(model, name="model")
+        print(f"\n{args.model} / {args.features}\n{res.round(3).to_string()}")
+        print("\n" + metrics_by_timestep(
+            data.time_step.numpy()[test], y[test], scores[test], threshold
+        ).round(3).to_string(index=False))
 
 
 if __name__ == "__main__":
