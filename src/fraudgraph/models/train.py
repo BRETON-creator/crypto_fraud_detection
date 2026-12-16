@@ -20,6 +20,7 @@ import mlflow
 import skops.io
 from sklearn.pipeline import Pipeline
 
+from fraudgraph.config import DATA_DIR, MLFLOW_TRACKING_URI, RUNS_DIR
 from fraudgraph.data.data import load_elliptic
 from fraudgraph.data.split import temporal_split
 from fraudgraph.features.features import FeatureSet, select_features
@@ -36,11 +37,6 @@ def trusted_types_for(clf) -> list[str]:
     if unknown:
         raise ValueError(f"types non reconnus dans le modèle : {unknown}")
     return untrusted
-
-
-ROOT_DIR = Path(__file__).resolve().parents[3]
-DEFAULT_DATA_DIR = ROOT_DIR / "data/raw/elliptic"
-DEFAULT_OUT_DIR = ROOT_DIR / "runs"
 
 
 def run_experiment(
@@ -101,8 +97,8 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--model", nargs="+", default=["logreg", "rf"])
     p.add_argument("--features", nargs="+", default=["local", "all"], choices=["local", "all"])
-    p.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
-    p.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
+    p.add_argument("--data-dir", type=Path, default=DATA_DIR)
+    p.add_argument("--out-dir", type=Path, default=RUNS_DIR)
     p.add_argument("--seed", type=int, default=42)
     args = p.parse_args()
 
@@ -113,7 +109,7 @@ def main() -> None:
 
 
     rows = []
-    mlflow.set_tracking_uri("http://localhost:5000") 
+    mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
     mlflow.set_experiment("elliptic-baselines")
     
     for model in args.model:

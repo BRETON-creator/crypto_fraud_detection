@@ -10,12 +10,13 @@ import mlflow
 import optuna
 from sklearn.metrics import average_precision_score
 
+from fraudgraph.config import DATA_DIR, MLFLOW_TRACKING_URI, OPTUNA_STORAGE
 from fraudgraph.data.data import load_elliptic
 from fraudgraph.data.split import temporal_split
 from fraudgraph.features.features import select_features
 from fraudgraph.models.registry import build_model
 from fraudgraph.models.train import (
-    DEFAULT_DATA_DIR, log_hyperparams, log_results, run_experiment, trusted_types_for,
+    log_hyperparams, log_results, run_experiment, trusted_types_for,
 )
 
 # Search space
@@ -54,12 +55,12 @@ def main() -> None:
     p.add_argument("--seed", type=int, default=42)
     args = p.parse_args()
     
-    nodes,_ = load_elliptic(DEFAULT_DATA_DIR)
+    nodes,_ = load_elliptic(DATA_DIR)
     cols = select_features(args.features)
     
     split = temporal_split(nodes, train_end=34, val_start=28)
 
-    mlflow.set_tracking_uri("http://localhost:5000")
+    mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
     mlflow.set_experiment("elliptic-tuning")
     name = f"{args.model}_{args.features}"
     
@@ -69,7 +70,7 @@ def main() -> None:
             study_name=name,
             direction="maximize",
             sampler=optuna.samplers.TPESampler(seed=args.seed),
-            storage="sqlite:///optuna.db",
+            storage=OPTUNA_STORAGE,
             load_if_exists=True,
         )
         study.optimize(make_objective(split, cols, args.model, args.seed), n_trials=args.n_trials)

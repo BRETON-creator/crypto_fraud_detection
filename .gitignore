@@ -9,6 +9,9 @@ wheels/
 # Virtual environments
 .venv
 
+#Environment variables
+.env
+
 # Data
 /data/
 
@@ -18,5 +21,5 @@ mlartifacts/
 mlflow.db
 optuna.db
 
-# Compte rendu perso
-compte_rendu*
+# Documentation perso (compte rendu, feuille de route, notes)
+/docs/

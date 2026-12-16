@@ -1,0 +1,24 @@
+artifact_path: file:C:/Users/plpbr/dev/ml/crypto-fraud-detection/mlruns/1/models/m-74b835c84cc34703ac4da5abdb31fc4d/artifacts
+flavors:
+  python_function:
+    env:
+      conda: conda.yaml
+      virtualenv: python_env.yaml
+    loader_module: mlflow.sklearn
+    model_path: model.skops
+    predict_fn: predict
+    python_version: 3.12.13
+  sklearn:
+    code: null
+    pickled_model: model.skops
+    serialization_format: skops
+    sklearn_version: 1.9.1
+    skops_trusted_types:
+    - fraudgraph.features.features.SignedLog1p
+mlflow_version: 3.18.0
+model_id: m-74b835c84cc34703ac4da5abdb31fc4d
+model_size_bytes: 27677
+model_uuid: m-74b835c84cc34703ac4da5abdb31fc4d
+prompts: null
+run_id: 3f05382dd7424b0a83ba2a08631c4e33
+utc_time_created: '2026-12-10 18:20:17.110893'

@@ -12,10 +12,14 @@ dependencies = [
     "numpy>=2.5.4",
     "optuna>=5.1.0",
     "pandas>=3.1.1",
+    "python-dotenv>=1.2.4",
     "scikit-learn>=1.9.1",
-    "torch>=2.15.0",
     "torch-geometric>=2.8.1",
 ]
+
+[project.optional-dependencies]
+cpu = ["torch>=2.15.0"]
+cu132 = ["torch>=2.15.0"]
 
 [build-system]
 requires = ["uv_build>=0.12.2,<0.13.0"]
@@ -31,11 +35,21 @@ notebook = [
     "pandas>=3.1.1",
 ]
 
-# torch avec CUDA (GPU NVIDIA) au lieu de la version CPU de PyPI
+[tool.uv]
+conflicts = [[{ extra = "cpu" }, { extra = "cu132" }]]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
 [[tool.uv.index]]
 name = "pytorch-cu132"
 url = "https://download.pytorch.org/whl/cu132"
 explicit = true
 
 [tool.uv.sources]
-torch = { index = "pytorch-cu132" }
+torch = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cu132", extra = "cu132" },
+]

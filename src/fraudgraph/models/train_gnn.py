@@ -25,14 +25,13 @@ from sklearn.metrics import average_precision_score
 from torch_geometric.data import Data
 import mlflow
 
+from fraudgraph.config import DATA_DIR, MLFLOW_TRACKING_URI
 from fraudgraph.data.data import LOCAL_COLS, load_elliptic
 from fraudgraph.data.graph import build_pyg_graph
 from fraudgraph.data.split import temporal_split
 from fraudgraph.models.evaluate import best_threshold, compute_metrics, metrics_by_timestep
 from fraudgraph.models.gnn import GNN_MODELS
 
-ROOT_DIR = Path(__file__).resolve().parents[3]
-DEFAULT_DATA_DIR = ROOT_DIR / "data/raw/elliptic"
 
 
 def preprocess_features(data: Data, features: str) -> None:
@@ -114,7 +113,7 @@ def main() -> None:
     p.add_argument("--epochs", type=int, default=300)
     p.add_argument("--lr", type=float, default=0.01)
     p.add_argument("--hidden", type=int, default=128)
-    p.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
+    p.add_argument("--data-dir", type=Path, default=DATA_DIR)
     p.add_argument("--seed", type=int, default=42)
     args = p.parse_args()
 
@@ -132,6 +131,7 @@ def main() -> None:
     print(data, "| device :", device)
 
 
+    mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
     mlflow.set_experiment("elliptic-gnn")
     with mlflow.start_run(run_name=f"{args.model}_{args.features}"):
         mlflow.log_params(vars(args) | {"device": str(device), "dropout": 0.5, "weight_decay": 5e-4})
