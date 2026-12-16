@@ -20,6 +20,47 @@ services:
       retries: 20
       start_period: 10s
 
+  # SeaweedFS : stockage objet compatible S3, utilisé par DVC pour les données
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.57
+    command: >
+      server
+      -dir=/data
+      -ip=seaweedfs -ip.bind=0.0.0.0
+      -master.volumeSizeLimitMB=1024
+      -s3
+    environment:   # clés lues dans .env ; sans elles, le service refuse de démarrer
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?à définir dans .env}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?à définir dans .env}
+    ports:
+      - "127.0.0.1:8333:8333"   # API S3, accessible depuis cette machine seulement
+    volumes:
+      - seaweedfs-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  # Données : dvc pull, ou téléchargement public si SeaweedFS est vide, puis s'arrête
+  data:
+    build:
+      context: .
+      target: data
+    image: fraudgraph-data
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?à définir dans .env}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?à définir dans .env}
+      DVC_S3_ENDPOINT: http://seaweedfs:8333
+      DATA_DIR: /app/data/raw/elliptic
+    volumes:
+      - ./.dvc:/app/.dvc
+      - ./data:/app/data
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+
   # Entraînement : notre image
   train:
     build: .
@@ -39,7 +80,10 @@ services:
     depends_on:
       mlflow:
         condition: service_healthy
+      data:
+        condition: service_completed_successfully
     command: ["python", "-m", "fraudgraph.models.train", "--model", "logreg", "--features", "local"]
 
 volumes:
   mlflow-data:
+  seaweedfs-data:

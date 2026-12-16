@@ -1,0 +1,9 @@
+[core]
+    analytics = false
+    remote = seaweed
+['remote "seaweed"']
+    url = s3://dvc/elliptic
+    endpointurl = http://localhost:8333
+['remote "seaweed-docker"']
+    url = s3://dvc/elliptic
+    endpointurl = http://seaweedfs:8333

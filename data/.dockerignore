@@ -1,0 +1,14 @@
+.venv
+.git
+data
+runs
+mlartifacts
+mlruns
+*.db
+notebooks
+tests
+.pytest_cache
+**/__pycache__
+.env
+compte_rendu*
+ROADMAP*

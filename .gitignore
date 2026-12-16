@@ -12,8 +12,7 @@ wheels/
 #Environment variables
 .env
 
-# Data
-/data/
+# Données : data/raw/elliptic est ignoré par data/raw/.gitignore (géré par DVC)
 
 # Résultats d'expériences
 /runs/

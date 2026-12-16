@@ -7,12 +7,14 @@ Usage :
     uv run python -m fraudgraph.data.download
 """
 
-
-
-from fraudgraph.config import DATA_DIR, ROOT_DIR
-from torch_geometric.data import download_url, extract_zip
-from pathlib import Path
 import hashlib
+import shutil
+import tempfile
+import urllib.request
+import zipfile
+from pathlib import Path
+
+from fraudgraph.config import DATA_DIR
 
 MIRROR_URL = "https://data.pyg.org/datasets/elliptic"
 SHA256 = {
@@ -31,6 +33,22 @@ def sha256(path: Path, chunk_size: int = 1 << 20) -> str:
 def is_valid(path: Path) -> bool:
     return path.exists() and sha256(path) == SHA256[path.name]
 
+def fetch(name: str, data_dir: Path) -> None:
+    """Télécharge et décompresse un CSV, mis en place seulement si son hash est bon."""
+    with tempfile.TemporaryDirectory(dir=data_dir.parent) as tmp:
+        zip_path = Path(tmp) / f"{name}.zip"
+        with urllib.request.urlopen(f"{MIRROR_URL}/{name}.zip", timeout=60) as r, zip_path.open("wb") as f:
+            shutil.copyfileobj(r, f)
+        with zipfile.ZipFile(zip_path) as z:
+            csv = Path(z.extract(name, tmp))
+
+        if not is_valid(csv):
+            raise RuntimeError(
+                f"{name} : hash sha256 inattendu. Le miroir a peut-être changé. "
+                f"Télécharge les CSV depuis Kaggle et place-les dans {data_dir}."
+            )
+        csv.replace(data_dir / name)
+
 def ensure_elliptic(data_dir: Path = DATA_DIR) -> Path:
     """Garantit que les 3 CSV sont dans data_dir avec le bon hash ; télécharge ceux qui manquent."""
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -41,15 +59,8 @@ def ensure_elliptic(data_dir: Path = DATA_DIR) -> Path:
             print(f"ok          {name}")
             continue
 
-        print(f"téléchargement {name}")
-        zip_path = Path(download_url(f"{MIRROR_URL}/{name}.zip", str(data_dir), log=False))
-        extract_zip(str(zip_path), str(data_dir), log=False)
-
-        if not is_valid(csv):
-            raise RuntimeError(
-                f"{name} : hash sha256 inattendu. Le miroir a peut-être changé. "
-                f"Télécharge les CSV depuis Kaggle et place-les dans {data_dir}."
-            )
+        print(f"téléchargement {name}", flush=True)
+        fetch(name, data_dir)
         print(f"ok          {name}")
 
     return data_dir

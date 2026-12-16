@@ -130,7 +130,7 @@ uv sync --group notebook   # pour les notebooks (jupyter, matplotlib)
 
 ### Données
 
-Télécharge les trois CSV depuis [Kaggle](https://www.kaggle.com/datasets/ellipticco/elliptic-data-set) et place-les ici (le dossier `data/` est ignoré par git) :
+Lance `uv run python -m fraudgraph.data.download`, ou télécharge les trois CSV depuis [Kaggle](https://www.kaggle.com/datasets/ellipticco/elliptic-data-set) et place-les ici (ces CSV sont ignorés par git) :
 
 ```
 data/raw/elliptic/
@@ -138,6 +138,43 @@ data/raw/elliptic/
 ├── elliptic_txs_edgelist.csv
 └── elliptic_txs_features.csv
 ```
+
+### Données versionnées (DVC + SeaweedFS)
+
+Git versionne un petit fichier, `data/raw/elliptic.dvc`, qui contient l'empreinte du dossier de données. Les CSV eux-mêmes sont stockés dans SeaweedFS, un stockage compatible S3 lancé par Docker Compose.
+
+**Faut-il lancer SeaweedFS ?** Seulement pour `dvc push`, `dvc pull` et `dvc status -c`. L'entraînement lit directement les CSV de `data/raw/elliptic/`. Avec Docker Compose, tout est automatique (voir « Avec Docker »).
+
+- `docker compose up` le démarre automatiquement avec les autres services.
+- Pour le lancer seul : `docker compose up -d --wait seaweedfs`.
+- Pour l'arrêter sans perdre les données : `docker compose stop seaweedfs`.
+
+Mise en place pour utiliser DVC hors de Docker, une fois par machine (bash) :
+
+```bash
+cp .env.example .env          # si .env n'existe pas encore ; contient les clés S3
+uv sync --inexact --group data
+docker compose up -d --wait seaweedfs
+docker compose exec seaweedfs sh -c 'echo "s3.bucket.create -name dvc" | weed shell'
+
+# mêmes valeurs que dans .env ; --local les écrit dans .dvc/config.local, ignoré par git
+uv run dvc remote modify --local seaweed access_key_id <AWS_ACCESS_KEY_ID>
+uv run dvc remote modify --local seaweed secret_access_key <AWS_SECRET_ACCESS_KEY>
+```
+
+Au quotidien :
+
+```bash
+uv run dvc pull                    # récupère les données du commit courant
+uv run dvc status -c               # compare le cache local et SeaweedFS
+
+# après une modification des données
+uv run dvc add data/raw/elliptic   # met à jour l'empreinte
+git add data/raw/elliptic.dvc      # puis git commit
+uv run dvc push                    # envoie les nouveaux fichiers
+```
+
+SeaweedFS tourne en local : sur une nouvelle machine il est vide, et `dvc pull` ne trouvera rien. Dans ce cas, remplis-le avec `docker compose run --rm data`. `docker compose down -v` efface aussi ce stockage.
 
 ### Serveur MLflow
 
@@ -196,6 +233,30 @@ Options : `--model` (`rf`, `logreg`), `--features`, `--n-trials` (30), `--seed`.
 - Dans MLflow (expérience `elliptic-tuning`), un run parent `optuna-<nom>` contient un sous-run par essai, les meilleurs paramètres, le graphique d'historique d'optimisation, et un sous-run `final` réentraîné avec les meilleurs paramètres selon le protocole complet.
 
 Le graphique d'historique a besoin de matplotlib, donc du groupe `notebook` (`uv sync --group notebook`).
+
+### Avec Docker
+
+Prérequis : Docker avec Compose. Ni `uv` ni Python ne sont nécessaires sur la machine. Crée d'abord le fichier `.env` s'il n'existe pas : `cp .env.example .env`.
+
+```bash
+# construit les images, prépare les données, démarre MLflow puis lance l'entraînement par défaut (logreg, features "local")
+docker compose up --build
+```
+
+Le service `data` s'exécute avant l'entraînement, puis s'arrête (`Exited (0)` est normal) : il crée le bucket si besoin, lance `dvc pull` et, si SeaweedFS est vide, télécharge les CSV depuis la source publique, vérifie leur empreinte et les envoie dans SeaweedFS. Il n'écrase jamais un CSV modifié localement : il s'arrête avec une erreur. Pour le lancer seul : `docker compose run --rm data`.
+
+L'interface MLflow est sur http://localhost:5000 (arrête d'abord un éventuel serveur MLflow local, qui utilise le même port). Elle reste disponible après la fin de l'entraînement.
+
+Pour lancer un autre entraînement :
+
+```bash
+docker compose run --rm train python -m fraudgraph.models.train --model rf --features all
+docker compose run --rm train python -m fraudgraph.models.train_gnn --model sage --features all
+```
+
+Pour tout arrêter : `docker compose down`. L'historique MLflow est conservé dans le volume `mlflow-data` (`docker compose down -v` le supprime, ainsi que les données de SeaweedFS), séparé du `mlflow.db` local. Les JSON sont écrits dans `runs/`.
+
+L'image installe PyTorch en version CPU : pour entraîner les GNN sur GPU, utilise l'installation locale.
 
 ### Tests
 
